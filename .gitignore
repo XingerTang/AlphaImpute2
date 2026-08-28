@@ -8,6 +8,7 @@ __pycache__/
 *.egg-info/
 build/
 example/outputs
+.coverage
 .env
 tests/*_tests/outputs
 tests/accuracy_tests/accu_report.txt

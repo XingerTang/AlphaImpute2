@@ -1,7 +1,19 @@
 import os
-import subprocess
+import re
 import numpy as np
 import pytest
+
+from src.alphaimpute2 import alphaimpute2
+
+
+FUNCTIONAL_TEST_ROOT = os.path.join("tests", "functional_tests")
+OUTPUT_ROOT = os.path.join(FUNCTIONAL_TEST_ROOT, "outputs")
+TOO_FEW_HD_ERROR = (
+    "Too few HD individuals were found for population imputation "
+    "(the filter is set at 10 HD individuals, but you likely need way more!). "
+    "Population imputation cannot proceed. Consider using -ped_only imputation "
+    "or reducing the -hd_threshold parameter."
+)
 
 
 def read_file(file_path, test_alt_allele_prob=False, **kwargs):
@@ -40,131 +52,183 @@ def read_file(file_path, test_alt_allele_prob=False, **kwargs):
         return values
 
 
-def test_1():
-    """basic functionality test with pedigree only mode"""
-    os.system(
-        "AlphaImpute2 -genotypes tests/functional_tests/test_1/genotypes.txt -pedigree tests/functional_tests/test_1/pedigree.txt -ped_only -phase_output -seg_output -out tests/functional_tests/outputs/test_1"
-    )
-    assert os.path.exists("tests/functional_tests/outputs/test_1.genotypes")
-    assert os.path.exists("tests/functional_tests/outputs/test_1.haplotypes")
-    assert os.path.exists("tests/functional_tests/outputs/test_1.segregation")
+class TestClass:
+    """Functional tests for AlphaImpute2."""
 
-    genotypes = read_file("tests/functional_tests/outputs/test_1.genotypes")
-    expected_genotypes = read_file("tests/functional_tests/test_1/true_genotypes.txt")
-    assert genotypes == expected_genotypes
+    def _functional_path(self, *parts):
+        return os.path.join(FUNCTIONAL_TEST_ROOT, *parts)
 
+    def _output_prefix(self, name):
+        return os.path.join(OUTPUT_ROOT, name)
 
-def test_2():
-    """check if genotype and phase outputs match for pedigree imputation, and error handling for insufficient HD individuals for population imputation"""
-    os.system(
-        "AlphaImpute2 -genotypes tests/functional_tests/test_2/genotypes.txt -pedigree tests/functional_tests/test_2/pedigree.txt -ped_only -phase_output -out tests/functional_tests/outputs/test_2"
-    )
-    assert os.path.exists("tests/functional_tests/outputs/test_2.genotypes")
-    assert os.path.exists("tests/functional_tests/outputs/test_2.haplotypes")
+    def _output_file(self, output_name, file_type):
+        return f"{self._output_prefix(output_name)}.{file_type}"
 
-    genotypes = read_file("tests/functional_tests/outputs/test_2.genotypes")
-    genotypes = np.array(genotypes, dtype=int)
-
-    haplotypes = read_file("tests/functional_tests/outputs/test_2.haplotypes")
-    haplotypes = np.array(haplotypes, dtype=int)
-
-    for ind, genotype in enumerate(genotypes):
-        hap_0 = haplotypes[ind * 2][1:]
-        hap_1 = haplotypes[ind * 2 + 1][1:]
-        assert np.all(genotype[1:] == hap_0 + hap_1)
-
-    error_message = "Too few HD individuals were found for population imputation (the filter is set at 10 HD individuals, but you likely need way more!). Population imputation cannot proceed. Consider using -ped_only imputation or reducing the -hd_threshold parameter."
-
-    pipes_1 = subprocess.Popen(
-        [
-            "AlphaImpute2",
+    def _build_argv(
+        self,
+        test_name,
+        output_name,
+        options=None,
+        genotype_file="genotypes.txt",
+        pedigree_file="pedigree.txt",
+    ):
+        argv = [
             "-genotypes",
-            "tests/functional_tests/test_2/genotypes.txt",
+            self._functional_path(test_name, genotype_file),
             "-pedigree",
-            "tests/functional_tests/test_2/pedigree.txt",
+            self._functional_path(test_name, pedigree_file),
+        ]
+
+        if options is not None:
+            argv.extend(options)
+
+        argv.extend(["-out", self._output_prefix(output_name)])
+        return argv
+
+    def _run_alphaimpute2(
+        self,
+        test_name,
+        output_name,
+        options=None,
+        genotype_file="genotypes.txt",
+        pedigree_file="pedigree.txt",
+    ):
+        alphaimpute2.main(
+            argv=self._build_argv(
+                test_name,
+                output_name,
+                options,
+                genotype_file,
+                pedigree_file,
+            )
+        )
+
+    def _assert_output_files_exist(self, output_name, file_types):
+        output_prefix = self._output_prefix(output_name)
+        for file_type in file_types:
+            assert os.path.exists(f"{output_prefix}.{file_type}")
+
+    def test_basic(self):
+        """Basic functionality test with pedigree-only mode."""
+        self._run_alphaimpute2(
+            "test_basic",
+            "test_basic",
+            ["-ped_only", "-phase_output", "-seg_output"],
+            genotype_file="basic_genotypes.txt",
+            pedigree_file="basic_pedigree.txt",
+        )
+        self._assert_output_files_exist(
+            "test_basic",
+            ["genotypes", "haplotypes", "segregation"],
+        )
+
+        genotypes = read_file(self._output_file("test_basic", "genotypes"))
+        expected_genotypes = read_file(
+            self._functional_path("test_basic", "true_basic_genotypes.txt")
+        )
+        assert genotypes == expected_genotypes
+
+    def test_hap_geno(self):
+        """Test consistency between genotype and haplotype outputs."""
+        self._run_alphaimpute2(
+            "test_hap_geno",
+            "test_hap_geno",
+            ["-ped_only", "-phase_output"],
+            genotype_file="hap_geno_genotypes.txt",
+            pedigree_file="hap_geno_pedigree.txt",
+        )
+        self._assert_output_files_exist("test_hap_geno", ["genotypes", "haplotypes"])
+
+        genotypes = read_file(self._output_file("test_hap_geno", "genotypes"))
+        genotypes = np.array(genotypes, dtype=int)
+
+        haplotypes = read_file(self._output_file("test_hap_geno", "haplotypes"))
+        haplotypes = np.array(haplotypes, dtype=int)
+
+        for ind, genotype in enumerate(genotypes):
+            hap_0 = haplotypes[ind * 2][1:]
+            hap_1 = haplotypes[ind * 2 + 1][1:]
+            assert np.all(genotype[1:] == hap_0 + hap_1)
+
+    def test_pop_err(self):
+        """Test population-imputation errors when too few HD individuals exist."""
+        with pytest.raises(ValueError, match=re.escape(TOO_FEW_HD_ERROR)):
+            self._run_alphaimpute2(
+                "test_hap_geno",
+                "test_pop_err",
+                ["-phase_output"],
+                genotype_file="hap_geno_genotypes.txt",
+                pedigree_file="hap_geno_pedigree.txt",
+            )
+
+        with pytest.raises(ValueError, match=re.escape(TOO_FEW_HD_ERROR)):
+            self._run_alphaimpute2(
+                "test_hap_geno",
+                "test_pop_err",
+                ["-pop_only", "-phase_output"],
+                genotype_file="hap_geno_genotypes.txt",
+                pedigree_file="hap_geno_pedigree.txt",
+            )
+
+    @pytest.mark.parametrize(
+        "suffix",
+        [
+            "with_recom",
+            "with_recom_missing",
+            "no_recom",
+            "no_recom_missing",
+        ],
+    )
+    def test_sex(self, suffix):
+        """Test X chromosome imputation across four scenarios."""
+        out_name = f"test_sex_{suffix}"
+        argv = [
+            "-genotypes",
+            self._functional_path("test_sex", f"geno_file-{suffix}.txt"),
+            "-pedigree",
+            self._functional_path("test_sex", f"ped_file-{suffix}.txt"),
+            "-ped_only",
+            "-x_chr",
             "-phase_output",
             "-out",
-            "tests/functional_tests/outputs/test_2",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    _, std_err = pipes_1.communicate()
-    decoded_std_err = std_err.decode("utf-8")
-    assert error_message in decoded_std_err
+            self._output_prefix(out_name),
+        ]
 
-    pipes_2 = subprocess.Popen(
-        [
-            "AlphaImpute2",
-            "-genotypes",
-            "tests/functional_tests/test_2/genotypes.txt",
-            "-pedigree",
-            "tests/functional_tests/test_2/pedigree.txt",
-            "-pop_only",
-            "-phase_output",
-            "-out",
-            "tests/functional_tests/outputs/test_2",
-        ],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
-    _, std_err = pipes_2.communicate()
-    decoded_std_err = std_err.decode("utf-8")
-    assert error_message in decoded_std_err
+        alphaimpute2.main(argv=argv)
+        self._assert_output_files_exist(out_name, ["genotypes", "haplotypes"])
 
+        genotypes = np.array(
+            read_file(self._output_file(out_name, "genotypes")), dtype=str
+        )
+        haplotypes = np.array(
+            read_file(self._output_file(out_name, "haplotypes")), dtype=str
+        )
 
-@pytest.mark.parametrize(
-    "suffix",
-    [
-        "with_recom",
-        "with_recom_missing",
-        "no_recom",
-        "no_recom_missing",
-    ],
-)
-def test_sex(suffix):
-    """Test X chromosome imputation across 4 scenarios."""
-    BASE = "tests/functional_tests/test_sex"
-    OUT = "tests/functional_tests/outputs/test_sex"
-    geno_file = f"{BASE}/geno_file-{suffix}.txt"
-    ped_file = f"{BASE}/ped_file-{suffix}.txt"
-    out_prefix = f"{OUT}_{suffix}"
+        true_genotypes = np.array(
+            read_file(
+                self._functional_path("test_sex", f"true-sex.{suffix}.genotypes")
+            ),
+            dtype=str,
+        )
+        true_haplotypes = np.array(
+            read_file(
+                self._functional_path("test_sex", f"true-sex.{suffix}.haplotypes")
+            ),
+            dtype=str,
+        )
 
-    # --- Run imputation ---
-    os.system(
-        f"AlphaImpute2 -genotypes {geno_file} -pedigree {ped_file} "
-        f"-ped_only -x_chr -phase_output -out {out_prefix}"
-    )
+        geno_vals = genotypes[:, 1:].astype(float)
+        true_geno_vals = true_genotypes[:, 1:].astype(float)
 
-    # --- Output files exist ---
-    assert os.path.exists(f"{out_prefix}.genotypes")
-    assert os.path.exists(f"{out_prefix}.haplotypes")
+        hap_vals = haplotypes[:, 1:].astype(float)
+        true_hap_vals = true_haplotypes[:, 1:].astype(float)
 
-    # --- Load outputs ---
-    genotypes = np.array(read_file(f"{out_prefix}.genotypes"), dtype=str)
-    haplotypes = np.array(read_file(f"{out_prefix}.haplotypes"), dtype=str)
+        assert np.sum(np.abs(geno_vals - true_geno_vals)) <= 2, (
+            f"[{suffix}] Genotypes differ from truth\n"
+            f"Total diff: {np.sum(np.abs(geno_vals - true_geno_vals))}"
+        )
 
-    # --- Load true reference files ---
-    true_genotypes = np.array(
-        read_file(f"{BASE}/true-sex.{suffix}.genotypes"), dtype=str
-    )
-    true_haplotypes = np.array(
-        read_file(f"{BASE}/true-sex.{suffix}.haplotypes"), dtype=str
-    )
-
-    # --- Match against known truth ---
-    geno_vals = genotypes[:, 1:].astype(float)
-    true_geno_vals = true_genotypes[:, 1:].astype(float)
-
-    hap_vals = haplotypes[:, 1:].astype(float)
-    true_hap_vals = true_haplotypes[:, 1:].astype(float)
-
-    assert np.sum(np.abs(geno_vals - true_geno_vals)) <= 2, (
-        f"[{suffix}] Genotypes differ from truth\n"
-        f"Total diff: {np.sum(np.abs(geno_vals - true_geno_vals))}"
-    )
-
-    assert np.sum(np.abs(hap_vals - true_hap_vals)) <= 2, (
-        f"[{suffix}] Haplotypes differ from truth\n"
-        f"Total diff: {np.sum(np.abs(hap_vals - true_hap_vals))}"
-    )
+        assert np.sum(np.abs(hap_vals - true_hap_vals)) <= 2, (
+            f"[{suffix}] Haplotypes differ from truth\n"
+            f"Total diff: {np.sum(np.abs(hap_vals - true_hap_vals))}"
+        )

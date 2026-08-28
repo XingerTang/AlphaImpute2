@@ -25,7 +25,7 @@ if not ("profile" in globals()):
         return x
 
 
-def getArgs():
+def getArgs(argv=None):
     parser = argparse.ArgumentParser(description="")
     core_parser = parser.add_argument_group("Core arguments")
     core_parser.add_argument(
@@ -278,13 +278,13 @@ def getArgs():
         help="Show program's version number and exit.",
     )
 
-    args = sys.argv[1:]
+    args = sys.argv[1:] if argv is None else list(argv)
 
     if "-version" in args:
         parser.parse_args(args)
         sys.exit(0)
 
-    return InputOutput.parseArgs("AlphaImpute", parser)
+    return InputOutput.parseArgs("AlphaImpute", parser, argv=args)
 
 
 def writeGenoProbs(pedigree, outputFile, isXChr=False):
@@ -528,8 +528,8 @@ def write_seg(pedigree, outputFile):
 
 
 @time_func("Full Program Run")
-def main():
-    args = getArgs()
+def main(argv=None):
+    args = getArgs(argv=argv)
 
     InputOutput.print_boilerplate("AlphaImpute2", version_version)
 

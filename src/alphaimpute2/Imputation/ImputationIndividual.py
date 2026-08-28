@@ -7,7 +7,7 @@ except ModuleNotFoundError:
 
 
 import numba
-from numba import jit, int8, int64, boolean, optional, float32
+from numba import jit, int8, uint8, int64, boolean, optional, float32
 from collections import OrderedDict
 import numpy as np
 import hashlib
@@ -182,8 +182,8 @@ class AlphaImputeIndividual(Pedigree.Individual):
         nLoci = len(self.genotypes)
         if self.haplotypes is None:
             self.haplotypes = (
-                np.full(nLoci, 9, dtype=np.int8),
-                np.full(nLoci, 9, dtype=np.int8),
+                np.full(nLoci, 9, dtype=np.uint8),
+                np.full(nLoci, 9, dtype=np.uint8),
             )
 
         # self.setPhasingView()
@@ -346,14 +346,14 @@ spec = OrderedDict()
 spec["idn"] = int64
 spec["nLoci"] = int64
 spec["sex"] = int8
-spec["genotypes"] = int8[:]
+spec["genotypes"] = uint8[:]
 
 # Haplotypes and reads are a tuple of int8 and int64.
 spec["haplotypes"] = numba.typeof(
-    (np.array([0, 1], dtype=np.int8), np.array([0], dtype=np.int8))
+    (np.array([0, 1], dtype=np.uint8), np.array([0], dtype=np.uint8))
 )
 spec["current_haplotypes"] = numba.typeof(
-    (np.array([0, 1], dtype=np.int8), np.array([0], dtype=np.int8))
+    (np.array([0, 1], dtype=np.uint8), np.array([0], dtype=np.uint8))
 )
 
 spec["penetrance"] = float32[:, :]
@@ -529,10 +529,10 @@ def get_example_phasing_individual():
         example_phasing_individual = jit_Phasing_Individual(
             -1,
             -1,
-            np.array([0, 1], dtype=np.int8),
-            (np.array([0, 1], dtype=np.int8), np.array([0, 1], dtype=np.int8)),
+            np.array([0, 1], dtype=np.uint8),
+            (np.array([0, 1], dtype=np.uint8), np.array([0, 1], dtype=np.uint8)),
             np.full((4, 2), 0, dtype=np.float32),
-            (np.array([0, 1], dtype=np.int8), np.array([0, 1], dtype=np.int8)),
+            (np.array([0, 1], dtype=np.uint8), np.array([0, 1], dtype=np.uint8)),
             True,
             2,
             1,
@@ -545,8 +545,8 @@ spec = OrderedDict()
 spec["idn"] = int64
 spec["nLoci"] = int64
 spec["sex"] = int8
-spec["genotypes"] = int8[:]
-spec["original_genotypes"] = int8[:]
+spec["genotypes"] = uint8[:]
+spec["original_genotypes"] = uint8[:]
 
 spec["has_offspring"] = boolean
 spec["has_parents"] = boolean
@@ -556,10 +556,10 @@ spec["anterior_availible"] = boolean
 
 # Haplotypes and reads are a tuple of int8 and int64.
 spec["haplotypes"] = numba.typeof(
-    (np.array([0, 1], dtype=np.int8), np.array([0], dtype=np.int8))
+    (np.array([0, 1], dtype=np.uint8), np.array([0], dtype=np.uint8))
 )
 spec["original_haplotypes"] = numba.typeof(
-    (np.array([0, 1], dtype=np.int8), np.array([0], dtype=np.int8))
+    (np.array([0, 1], dtype=np.uint8), np.array([0], dtype=np.uint8))
 )
 
 spec["segregation"] = numba.typeof(
