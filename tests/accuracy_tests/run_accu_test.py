@@ -1,63 +1,20 @@
-import glob
-import os
-import subprocess
-
 import pytest
 
-from accu_test_utils import (
-    assess_peeling,
-    generate_command,
-    generate_output_path,
-    prepare_path,
-)
+from src.accuracy_core import PIPELINE_METHODS, run_accuracy_case
 
 
-@pytest.mark.parametrize(
-    "method",
-    [
-        ("pop_only"),
-        ("ped_only"),
-        ("combined"),
-    ],
-)
+@pytest.mark.parametrize("method", PIPELINE_METHODS)
 def test_accu(
     get_params,
     method,
     sim_path,
+    accuracy_report_path,
     benchmark,
 ):
-    name = "_".join(
-        [
-            param
-            for param in filter(
-                lambda param: True if param else False,
-                [
-                    method,
-                ],
-            )
-        ]
-    )
-    output_path = generate_output_path(name)
-    prepare_path(output_path)
-
-    command = generate_command(
-        sim_path,
+    run_accuracy_case(
+        get_params,
         method,
-        output_path,
+        sim_path,
+        report_path=accuracy_report_path,
+        benchmark=benchmark,
     )
-
-    def run_command(cmd):
-        exit_code = subprocess.run(cmd, shell=True).returncode
-        outputs = glob.glob(os.path.join(output_path, "test.*"))
-        assert exit_code == 0, (
-            f"AlphaImpute2 failed with exit code {exit_code}; "
-            f"command: {cmd}; outputs: {outputs}"
-        )
-
-    benchmark(run_command, command)
-
-    file_out = open("tests/accuracy_tests/accu_report.txt", "a")
-
-    assess_peeling(sim_path, get_params, output_path, method, file_out)
-
-    file_out.close()

@@ -15,6 +15,7 @@ AlphaImpute2
    get_started
    usage
    algorithm
+   testing_and_profiling
    changelog
 
 .. highlight:: none
